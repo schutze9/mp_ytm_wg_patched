@@ -1,1 +1,33 @@
-.
+name: Build YTM WireGuard Patch
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check latest Morphe patches release
+        id: morphe
+        run: |
+          TAG=$(curl -sSf https://api.github.com/repos/MorpheApp/morphe-patches/releases/latest | jq -r '.tag_name')
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Latest Morphe patches: ${TAG}"
+
+      - name: Verify native bridge assets
+        run: |
+          ls -la wireguard-native/jniLibs/arm64-v8a
+          ls -la wireguard-bridge
+
+      - name: Build and release placeholder note
+        run: |
+          echo "Target Morphe tag: ${{ steps.morphe.outputs.tag }}"
+          echo "Attach Morphe CLI patch/APK build & keystore signing steps here."
