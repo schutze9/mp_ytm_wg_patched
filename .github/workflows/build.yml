@@ -23,8 +23,15 @@ jobs:
 
       - name: Check latest Morphe patches release
         id: morphe
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=$(curl -fsSL https://api.github.com/repos/MorpheApp/morphe-patches/releases/latest | jq -r '.tag_name // empty' || true)
+          TAG=$(curl -fsSL \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "User-Agent: morphe-wg-builder" \
+            https://api.github.com/repos/MorpheApp/morphe-patches/releases/latest | jq -r '.tag_name // empty' || true)
           echo "tag=${TAG:-unknown}" >> "$GITHUB_OUTPUT"
           echo "Latest Morphe patches: ${TAG:-unknown}"
 
@@ -42,16 +49,32 @@ jobs:
       - name: Download Morphe CLI and patches
         env:
           PATCHES_TAG: ${{ steps.morphe.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           mkdir -p work/tools
-          CLI_URL=$(curl -fsSL https://api.github.com/repos/MorpheApp/morphe-cli/releases/latest | jq -r '.assets[] | select(.name | endswith(".jar")) | .browser_download_url' | head -n 1)
+
+          fetch_json() {
+            curl -fsSL \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              -H "User-Agent: morphe-wg-builder" \
+              "$1"
+          }
+
+          CLI_JSON=$(fetch_json "https://api.github.com/repos/MorpheApp/morphe-cli/releases/latest")
+          CLI_URL=$(echo "$CLI_JSON" | jq -r '.assets[] | select(.name | endswith(".jar")) | .browser_download_url' | head -n 1)
           test -n "$CLI_URL"
-          curl -fsSL "$CLI_URL" -o work/tools/morphe-cli.jar
+          curl -fsSL -H "User-Agent: morphe-wg-builder" "$CLI_URL" -o work/tools/morphe-cli.jar
+
           if [ "$PATCHES_TAG" != "unknown" ]; then
-            PATCH_URL=$(curl -fsSL "https://api.github.com/repos/MorpheApp/morphe-patches/releases/tags/${PATCHES_TAG}" | jq -r '.assets[] | select(.name | endswith(".mpp")) | .browser_download_url' | head -n 1)
+            PATCH_JSON=$(fetch_json "https://api.github.com/repos/MorpheApp/morphe-patches/releases/tags/${PATCHES_TAG}")
+            PATCH_URL=$(echo "$PATCH_JSON" | jq -r '.assets[] | select(.name | endswith(".mpp")) | .browser_download_url' | head -n 1)
             test -n "$PATCH_URL"
-            curl -fsSL "$PATCH_URL" -o work/tools/patches.mpp
+            curl -fsSL -H "User-Agent: morphe-wg-builder" "$PATCH_URL" -o work/tools/patches.mpp
           fi
+          ls -lh work/tools/
 
       - name: Run Morphe CLI patch (requires base YTM APK URL or secret)
         env:
