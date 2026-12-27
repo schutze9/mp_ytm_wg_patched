@@ -21,10 +21,17 @@ jobs:
 
       - name: Check latest Morphe patches release
         id: morphe
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL https://api.github.com/repos/MorpheApp/morphe-patches/releases/latest -o /tmp/morphe_release.json
+          curl -fsSL \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/MorpheApp/morphe-patches/releases/latest \
+            -o /tmp/morphe_release.json
           TAG=$(jq -r '.tag_name // empty' /tmp/morphe_release.json)
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "Latest Morphe patches release: ${TAG}"
@@ -44,6 +51,8 @@ jobs:
           cp wireguard-native/jniLibs/arm64-v8a/libmorphewireguard.so work/payload/lib/arm64-v8a/
 
       - name: Download Morphe CLI and patches
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -59,7 +68,12 @@ jobs:
 
           CLI_URL=$(jq -r '.assets[] | select(.name | test("cli.*\\.jar$"; "i")) | .browser_download_url' /tmp/morphe_release.json | head -n1 || true)
           if [ -z "$CLI_URL" ]; then
-            curl -fsSL https://api.github.com/repos/MorpheApp/morphe-cli/releases/latest -o /tmp/morphe_cli.json || true
+            curl -fsSL \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              https://api.github.com/repos/MorpheApp/morphe-cli/releases/latest \
+              -o /tmp/morphe_cli.json || true
             if [ -s /tmp/morphe_cli.json ]; then
               CLI_URL=$(jq -r '.assets[] | select(.name | test("\\.jar$"; "i")) | .browser_download_url' /tmp/morphe_cli.json | head -n1 || true)
             fi
