@@ -95,7 +95,7 @@ jobs:
           mkdir -p work/out
           curl -fsSL "$YTM_APK_URL" -o work/base-ytm.apk
           java -jar work/tools/morphe-cli.jar patch \
-            --patch-bundle work/tools/patches.mpp \
+            --patches work/tools/patches.mpp \
             --out work/out/ytm-patched.apk \
             work/base-ytm.apk
 
