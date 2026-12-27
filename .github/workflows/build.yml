@@ -48,12 +48,28 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p work/tools
-          CLI_URL=$(jq -r '.assets[] | select(.name | test("cli.*\\.jar$"; "i")) | .browser_download_url' /tmp/morphe_release.json | head -n1)
+
           MPP_URL=$(jq -r '.assets[] | select(.name | test("\\.mpp$"; "i")) | .browser_download_url' /tmp/morphe_release.json | head -n1)
-          test -n "$CLI_URL"
-          test -n "$MPP_URL"
-          curl -fsSL "$CLI_URL" -o work/tools/morphe-cli.jar
+          if [ -z "$MPP_URL" ]; then
+            echo "No .mpp asset found in morphe-patches release:"
+            jq -r '.assets[].name' /tmp/morphe_release.json
+            exit 1
+          fi
           curl -fsSL "$MPP_URL" -o work/tools/patches.mpp
+
+          CLI_URL=$(jq -r '.assets[] | select(.name | test("cli.*\\.jar$"; "i")) | .browser_download_url' /tmp/morphe_release.json | head -n1 || true)
+          if [ -z "$CLI_URL" ]; then
+            curl -fsSL https://api.github.com/repos/MorpheApp/morphe-cli/releases/latest -o /tmp/morphe_cli.json || true
+            if [ -s /tmp/morphe_cli.json ]; then
+              CLI_URL=$(jq -r '.assets[] | select(.name | test("\\.jar$"; "i")) | .browser_download_url' /tmp/morphe_cli.json | head -n1 || true)
+            fi
+          fi
+          if [ -z "$CLI_URL" ]; then
+            echo "No CLI jar found in morphe-patches or morphe-cli releases."
+            exit 1
+          fi
+          curl -fsSL "$CLI_URL" -o work/tools/morphe-cli.jar
+          ls -lh work/tools/patches.mpp work/tools/morphe-cli.jar
 
       - name: Run Morphe CLI patch
         env:
