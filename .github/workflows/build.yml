@@ -15,20 +15,63 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Check latest Morphe patches release
         id: morphe
         run: |
           TAG=$(curl -fsSL https://api.github.com/repos/MorpheApp/morphe-patches/releases/latest | jq -r '.tag_name // empty' || true)
-          TAG="${TAG:-unknown}"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Latest Morphe patches: ${TAG}"
+          echo "tag=${TAG:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "Latest Morphe patches: ${TAG:-unknown}"
 
       - name: Verify native bridge assets
         run: |
           ls -la wireguard-native/jniLibs/arm64-v8a
           ls -la wireguard-bridge
 
-      - name: Build and release placeholder note
+      - name: Stage native WireGuard payload
         run: |
-          echo "Target Morphe tag: ${{ steps.morphe.outputs.tag }}"
-          echo "Attach Morphe CLI patch/APK build & keystore signing steps here."
+          mkdir -p work/jni/arm64-v8a work/out
+          cp -f wireguard-native/jniLibs/arm64-v8a/libmorphewireguard.so work/jni/arm64-v8a/
+          ls -lh work/jni/arm64-v8a/libmorphewireguard.so
+
+      - name: Download Morphe CLI and patches
+        env:
+          PATCHES_TAG: ${{ steps.morphe.outputs.tag }}
+        run: |
+          mkdir -p work/tools
+          CLI_URL=$(curl -fsSL https://api.github.com/repos/MorpheApp/morphe-cli/releases/latest | jq -r '.assets[] | select(.name | endswith(".jar")) | .browser_download_url' | head -n 1)
+          test -n "$CLI_URL"
+          curl -fsSL "$CLI_URL" -o work/tools/morphe-cli.jar
+          if [ "$PATCHES_TAG" != "unknown" ]; then
+            PATCH_URL=$(curl -fsSL "https://api.github.com/repos/MorpheApp/morphe-patches/releases/tags/${PATCHES_TAG}" | jq -r '.assets[] | select(.name | endswith(".mpp")) | .browser_download_url' | head -n 1)
+            test -n "$PATCH_URL"
+            curl -fsSL "$PATCH_URL" -o work/tools/patches.mpp
+          fi
+
+      - name: Run Morphe CLI patch (requires base YTM APK URL or secret)
+        env:
+          YTM_APK_URL: ${{ secrets.YTM_APK_URL }}
+        run: |
+          if [ -z "$YTM_APK_URL" ]; then
+            echo "YTM_APK_URL secret not set; skipping APK patch run and staging native payload only."
+            exit 0
+          fi
+          curl -fsSL "$YTM_APK_URL" -o work/ytm-base.apk
+          java -jar work/tools/morphe-cli.jar patch \
+            -p work/tools/patches.mpp \
+            -o work/out/ytm-patched.apk \
+            work/ytm-base.apk
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ytm-wireguard-stage
+          path: |
+            work/jni/arm64-v8a/libmorphewireguard.so
+            work/out/*.apk
+          if-no-files-found: ignore
