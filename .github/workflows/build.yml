@@ -1,9 +1,9 @@
 name: Build YTM WireGuard Patch
 
 on:
+  workflow_dispatch:
   schedule:
     - cron: "0 0 * * *"
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -18,7 +18,8 @@ jobs:
       - name: Check latest Morphe patches release
         id: morphe
         run: |
-          TAG=$(curl -sSf https://api.github.com/repos/MorpheApp/morphe-patches/releases/latest | jq -r '.tag_name')
+          TAG=$(curl -fsSL https://api.github.com/repos/MorpheApp/morphe-patches/releases/latest | jq -r '.tag_name // empty' || true)
+          TAG="${TAG:-unknown}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "Latest Morphe patches: ${TAG}"
 
